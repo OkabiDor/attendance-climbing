@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# Attendance exports (may contain participants' personal details)
+*.csv

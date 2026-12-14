@@ -57,7 +57,13 @@ by a small Google Apps Script, so no Google credentials live in the app.
    then allow the permission to send email as you.
 3. Copy the web app URL (ends in `/exec`) into `ISSUE_ENDPOINT` at the top of `src/App.jsx`, and push.
 
-Reports arrive at the Google account that deployed the script.
+Reports arrive at the Google account that deployed the script. The app allows one report per device
+every 24 hours, and the script caps the total at `DAILY_LIMIT` (10) emails a day.
+
+**Updating the script** after changing `scripts/issue-report.gs`: paste the new code into the project and save,
+then **Deploy → Manage deployments** → the pencil (**Edit**) → *Version* **New version** → **Deploy**.
+This keeps the same `/exec` URL, so `ISSUE_ENDPOINT` doesn't change. Don't use **New deployment** for
+updates: it creates a different URL, and the app keeps calling the old one, still running the old code.
 
 ---
 

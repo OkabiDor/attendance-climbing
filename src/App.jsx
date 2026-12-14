@@ -427,7 +427,9 @@ function IssueReport({ lastReportAt, onSent, onClose }) {
   const [status, setStatus] = useState('idle') // idle | sending | sent
   const [error, setError] = useState('')
 
-  const waitMs = lastReportAt ? new Date(lastReportAt).getTime() + REPORT_COOLDOWN_MS - Date.now() : 0
+  // A last-report time in the future (clock was ahead) or unreadable doesn't block reporting.
+  const sinceLast = lastReportAt ? Date.now() - new Date(lastReportAt).getTime() : NaN
+  const waitMs = sinceLast >= 0 ? REPORT_COOLDOWN_MS - sinceLast : 0
   const blocked = waitMs > 0
 
   const send = async (e) => {
