@@ -162,6 +162,12 @@ export default function App() {
           group={kioskGroup}
           attendance={data.attendance[kioskGroup.id] || {}}
           onSign={(person) => mark(kioskGroup.id, dateKey(), person, true)}
+          onAddAndSign={(name) => {
+            const person = { id: newId(), name, email: '', phone: '' }
+            setGroupPeople(kioskGroup.id, (ps) => [...ps, person])
+            mark(kioskGroup.id, dateKey(), person, true)
+            return person
+          }}
           onAdmin={() => setScreen('unlock')}
         />
         {screen === 'unlock' && (
@@ -494,10 +500,10 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
 
   return (
     <>
-      <button className="primary big" onClick={onStartKiosk} disabled={people.length === 0}>
+      <button className="primary big" onClick={onStartKiosk}>
         התחלת רישום ל{groupLabel(group)} — העבירו את הטלפון למשתתפים
       </button>
-      {!meetsToday && people.length > 0 && (
+      {!meetsToday && (
         <p className="history-note small-text">
           הקבוצה נפגשת בימי {DAYS[group.day]}. אם תתחילו רישום עכשיו, הנוכחות תישמר לתאריך של היום.
         </p>
@@ -638,7 +644,7 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
 
 /* ---------------- Kiosk (user-facing) ---------------- */
 
-function Kiosk({ group, attendance, onSign, onAdmin }) {
+function Kiosk({ group, attendance, onSign, onAddAndSign, onAdmin }) {
   const [name, setName] = useState('')
   const [msg, setMsg] = useState(null) // { type: 'ok' | 'warn' | 'error', text }
   const inputRef = useRef(null)
@@ -662,7 +668,10 @@ function Kiosk({ group, attendance, onSign, onAdmin }) {
     const match = group.people.find((p) => normalize(p.name) === typed)
     const todayMarks = attendance[dateKey()] || {}
     if (!match) {
-      flash({ type: 'error', text: 'לא מצאנו את השם הזה בקבוצה. בדקו את האיות או פנו למדריך/ה.' })
+      // Unknown name: add them to the group and mark them present.
+      const person = onAddAndSign(name.trim().replace(/\s+/g, ' '))
+      flash({ type: 'ok', text: `תודה, ${person.name}! נוספת לקבוצה ונרשמת בהצלחה.` })
+      setName('')
     } else if (todayMarks[match.id]) {
       flash({ type: 'warn', text: `${match.name}, כבר נרשמת.` })
       setName('')
