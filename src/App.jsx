@@ -393,6 +393,8 @@ const emptyForm = { name: '', email: '', phone: '' }
 function GroupView({ group, attendance, date, today, setDate, setPeople, mark, clearDay, onStartKiosk }) {
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
+  const [editForm, setEditForm] = useState(emptyForm)
+  const [editError, setEditError] = useState('')
   const [filter, setFilter] = useState('all')
   const [error, setError] = useState('')
   const nameRef = useRef(null)
@@ -409,26 +411,42 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
   const all = [...people, ...removed]
   const presentCount = all.filter((p) => day[p.id]).length
 
+  // Returns an error message, or null and the cleaned entry.
+  const validate = (f, selfId) => {
+    const name = (f.name || '').trim()
+    if (!name) return ['יש להזין שם']
+    if (people.some((p) => normalize(p.name) === normalize(name) && p.id !== selfId))
+      return ['אדם בשם הזה כבר נמצא בקבוצה']
+    return [null, { name, email: (f.email || '').trim(), phone: (f.phone || '').trim() }]
+  }
+
   const save = (e) => {
     e.preventDefault()
-    const name = form.name.trim()
-    if (!name) return setError('יש להזין שם')
-    const dup = people.find((p) => normalize(p.name) === normalize(name) && p.id !== editingId)
-    if (dup) return setError('אדם בשם הזה כבר נמצא בקבוצה')
-    const entry = { name, email: form.email.trim(), phone: form.phone.trim() }
-    if (editingId) setPeople((ps) => ps.map((p) => (p.id === editingId ? { ...p, ...entry } : p)))
-    else setPeople((ps) => [...ps, { id: newId(), ...entry }])
+    const [err, entry] = validate(form, null)
+    if (err) return setError(err)
+    setPeople((ps) => [...ps, { id: newId(), ...entry }])
     setForm(emptyForm)
-    setEditingId(null)
     setError('')
     nameRef.current?.focus()
   }
 
   const edit = (p) => {
     setEditingId(p.id)
-    setForm({ name: p.name, email: p.email, phone: p.phone })
-    setError('')
-    nameRef.current?.focus()
+    setEditForm({ name: p.name || '', email: p.email || '', phone: p.phone || '' })
+    setEditError('')
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setEditError('')
+  }
+
+  const saveEdit = (e) => {
+    e.preventDefault()
+    const [err, entry] = validate(editForm, editingId)
+    if (err) return setEditError(err)
+    setPeople((ps) => ps.map((p) => (p.id === editingId ? { ...p, ...entry } : p)))
+    cancelEdit()
   }
 
   const remove = (p) => {
@@ -486,7 +504,7 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
       )}
 
       <form className="card" onSubmit={save}>
-        <h2>{editingId ? 'עריכת משתתף' : `הוספת משתתף ל${group.name}`}</h2>
+        <h2>{`הוספת משתתף ל${group.name}`}</h2>
         <input ref={nameRef} placeholder="שם מלא *" value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input type="email" dir="ltr" placeholder="אימייל" value={form.email}
@@ -495,13 +513,7 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
           onChange={(e) => setForm({ ...form, phone: e.target.value })} />
         {error && <p className="error">{error}</p>}
         <div className="row">
-          <button className="primary">{editingId ? 'שמירת שינויים' : 'הוספה'}</button>
-          {editingId && (
-            <button type="button" className="ghost"
-              onClick={() => { setEditingId(null); setForm(emptyForm); setError('') }}>
-              ביטול
-            </button>
-          )}
+          <button className="primary">הוספה</button>
         </div>
       </form>
 
@@ -547,6 +559,24 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
           {shown.map((p) => {
             const rec = day[p.id]
             const sameDay = rec && dateKey(new Date(rec.at)) === date
+            if (p.id === editingId)
+              return (
+                <li key={p.id} className="person editing">
+                  <form className="edit-form" onSubmit={saveEdit}>
+                    <input placeholder="שם מלא *" value={editForm.name} autoFocus
+                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+                    <input type="email" dir="ltr" placeholder="אימייל" value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+                    <input type="tel" dir="ltr" placeholder="מספר טלפון" value={editForm.phone}
+                      onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+                    {editError && <p className="error">{editError}</p>}
+                    <div className="row">
+                      <button className="primary small">שמירה</button>
+                      <button type="button" className="ghost small" onClick={cancelEdit}>ביטול</button>
+                    </div>
+                  </form>
+                </li>
+              )
             return (
               <li key={p.id} className={rec ? 'person present' : 'person'}>
                 <button className="check" onClick={() => mark(p, !rec)} title="סימון / ביטול סימון"
