@@ -402,6 +402,7 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
   const [editForm, setEditForm] = useState(emptyForm)
   const [editError, setEditError] = useState('')
   const [filter, setFilter] = useState('all')
+  const [openDate, setOpenDate] = useState(null) // history entry that is expanded
   const [error, setError] = useState('')
   const nameRef = useRef(null)
 
@@ -491,7 +492,11 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
     .filter((p) => (filter === 'present' ? day[p.id] : filter === 'absent' ? !day[p.id] : true))
     .sort((a, b) => a.name.localeCompare(b.name, 'he'))
 
-  const pastDates = Object.keys(attendance).filter((k) => k !== today).sort().reverse()
+  // Every date with marks, today included, newest first.
+  const sessionDates = Object.keys(attendance)
+    .filter((k) => Object.keys(attendance[k] || {}).length)
+    .sort()
+    .reverse()
   const weekly = hasDay(group)
   const latest = latestSession(group)
   const step = weekly ? 7 : 1
@@ -623,18 +628,44 @@ function GroupView({ group, attendance, date, today, setDate, setPeople, mark, c
 
       <section className="card">
         <h2>היסטוריית נוכחות</h2>
-        {pastDates.length === 0 ? (
-          <p className="muted">עדיין אין מפגשים קודמים לקבוצה הזו.</p>
+        {sessionDates.length === 0 ? (
+          <p className="muted">עדיין לא נרשמה נוכחות לקבוצה הזו.</p>
         ) : (
           <ul className="history">
-            {pastDates.map((k) => (
-              <li key={k}>
-                <button className={k === date ? 'history-item active' : 'history-item'} onClick={() => setDate(k)}>
-                  <span>{formatDate(k)}</span>
-                  <span className="badge">{Object.keys(attendance[k]).length} נכחו</span>
-                </button>
-              </li>
-            ))}
+            {sessionDates.map((k) => {
+              const open = k === openDate
+              const attendees = Object.values(attendance[k]).sort((a, b) => a.at.localeCompare(b.at))
+              return (
+                <li key={k}>
+                  <button className={open ? 'history-item active' : 'history-item'} aria-expanded={open}
+                    onClick={() => setOpenDate(open ? null : k)}>
+                    <span>{open ? '▾' : '◂'} {k === today ? `היום, ${formatDate(k)}` : formatDate(k)}</span>
+                    <span className="badge">{attendees.length} נכחו</span>
+                  </button>
+                  {open && (
+                    <div className="history-detail">
+                      <ol className="attendees">
+                        {attendees.map((rec, i) => {
+                          const sameDay = dateKey(new Date(rec.at)) === k
+                          return (
+                            <li key={i}>
+                              <span>{rec.name}</span>
+                              <span className="muted small-text" dir="auto">
+                                {sameDay ? formatTime(rec.at)
+                                  : `סומן/ה ידנית · ${new Date(rec.at).toLocaleDateString('he-IL')} ${formatTime(rec.at)}`}
+                              </span>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                      {k !== date && (
+                        <button className="ghost small" onClick={() => setDate(k)}>עריכת הנוכחות בתאריך זה</button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>

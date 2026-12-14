@@ -98,6 +98,9 @@ h3 { margin: 0; font-size: 1rem; }
 .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .history-item { width: 100%; display: flex; justify-content: space-between; align-items: center; background: transparent; border: 1px solid var(--border); text-align: start; }
 .history-item.active { border-color: var(--primary); background: #eff6ff; }
+.history-detail { padding: 8px 12px 4px; display: flex; flex-direction: column; gap: 8px; }
+.attendees { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 4px; }
+.attendees li { display: flex; justify-content: space-between; gap: 12px; }
 
 .kiosk-group { font-size: 1.3rem; font-weight: 600; color: #93c5fd; margin: 0; }
 select { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); }
