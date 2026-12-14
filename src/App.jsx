@@ -716,7 +716,7 @@ function Kiosk({ group, attendance, onSign, onAddAndSign, onAdmin }) {
 
   return (
     <div className="kiosk">
-      <button className="admin-link" onClick={onAdmin}>מנהל</button>
+      <button className="admin-link" onClick={onAdmin}>🔒 מנהל</button>
       <form className="kiosk-form" onSubmit={submit}>
         <h1>רישום נוכחות</h1>
         <p className="kiosk-group">{groupLabel(group)}</p>

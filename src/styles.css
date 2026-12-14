@@ -75,7 +75,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .kiosk-form { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
 .kiosk-form h1 { font-size: 2.2rem; }
 .kiosk-input { font-size: 1.4rem; padding: 18px; text-align: center; color: var(--text); }
-.admin-link { position: absolute; top: 12px; inset-inline-end: 12px; background: transparent; color: #4b5563; font-size: .8rem; padding: 6px 10px; }
+.admin-link {
+  position: absolute; top: calc(14px + env(safe-area-inset-top)); inset-inline-end: 14px;
+  background: #374151; color: #f3f4f6; border: 1px solid #6b7280;
+  font-size: 1.05rem; font-weight: 600; padding: 12px 20px; min-height: 48px;
+}
+.admin-link:active { background: #4b5563; }
 .message { padding: 16px; border-radius: 12px; font-size: 1.15rem; font-weight: 600; color: var(--text); }
 .message.ok { background: var(--ok-bg); color: #166534; }
 .message.warn { background: var(--warn-bg); color: #92400e; }
