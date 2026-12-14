@@ -5,20 +5,21 @@ const OLD_STORAGE_KEY = 'attendance-data-v1'
 const APP_NAME = 'נוכחות'
 // URL of the Google Apps Script web app that emails issue reports to the developer
 // from the developer's Gmail (see scripts/issue-report.gs and the README).
-const ISSUE_ENDPOINT = ''
+const ISSUE_ENDPOINT =
+  'https://script.google.com/macros/s/AKfycbydg6CSAWO1jiFgmTOeVnjRaLm3l3M8x-7eG3zN97Wqrq0uag8OMoHv5Kob4ZdrqHCk/exec'
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 
 /*
   Data shape:
   {
-    pin, managerEmail, kiosk, kioskGroupId, selectedGroupId,
+    pin, managerEmail, emailPromptDone, kiosk, kioskGroupId, selectedGroupId,
     groups: [{ id, name, day: 0-6 (Sunday = 0) | null, time: 'HH:MM', people: [{ id, name, email, phone }] }],
     attendance: { [groupId]: { ['YYYY-MM-DD']: { [personId]: { name, at: ISO } } } }
   }
 */
 
 const emptyData = () => ({
-  pin: null, managerEmail: '', kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
+  pin: null, managerEmail: '', emailPromptDone: false, kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
 })
 
 const normalize = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -150,7 +151,7 @@ export default function App() {
     return (
       <SetupPin
         onDone={(pin, managerEmail) => {
-          update({ pin, managerEmail })
+          update({ pin, managerEmail, emailPromptDone: true })
           setScreen('admin')
         }}
       />
@@ -206,7 +207,9 @@ export default function App() {
       onLock={() => setScreen('login')}
       onChangePin={(pin) => update({ pin })}
       managerEmail={data.managerEmail || ''}
-      onSetManagerEmail={(managerEmail) => update({ managerEmail })}
+      onSetManagerEmail={(managerEmail) => update({ managerEmail, emailPromptDone: true })}
+      askEmail={!data.managerEmail && !data.emailPromptDone}
+      onSkipEmail={() => update({ emailPromptDone: true })}
     />
   )
 }
@@ -278,6 +281,7 @@ function PinPrompt({ title, pin, onSuccess, onCancel }) {
 function Admin({
   groups, selected, attendance, onSelectGroup, setGroups, setGroupPeople, deleteGroup,
   mark, clearDay, onStartKiosk, onLock, onChangePin, managerEmail, onSetManagerEmail,
+  askEmail, onSkipEmail,
 }) {
   const [groupForm, setGroupForm] = useState(null) // null | { id?, name, time }
   const [groupError, setGroupError] = useState('')
@@ -328,6 +332,8 @@ function Admin({
           <button className="ghost small" onClick={onLock}>נעילה</button>
         </div>
       </header>
+
+      {askEmail && !reporting && <EmailPrompt onSave={onSetManagerEmail} onSkip={onSkipEmail} />}
 
       {reporting && (
         <IssueReport managerEmail={managerEmail} onSetManagerEmail={onSetManagerEmail}
@@ -410,6 +416,32 @@ function Admin({
         />
       )}
     </div>
+  )
+}
+
+// One-time, optional request for the manager's email (for managers set up before it existed).
+function EmailPrompt({ onSave, onSkip }) {
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+
+  const save = (e) => {
+    e.preventDefault()
+    if (!isEmail(email)) return setError('כתובת האימייל אינה תקינה')
+    onSave(email.trim())
+  }
+
+  return (
+    <form className="card" onSubmit={save}>
+      <h2>האימייל שלכם (רשות)</h2>
+      <p className="muted small-text">האימייל משמש רק כדי שהמפתח יוכל לחזור אליכם בדיווחי תקלות.</p>
+      <input type="email" dir="ltr" placeholder="אימייל" value={email}
+        onChange={(e) => { setEmail(e.target.value); setError('') }} />
+      {error && <p className="error">{error}</p>}
+      <div className="row">
+        <button className="primary">שמירה</button>
+        <button type="button" className="ghost" onClick={onSkip}>דילוג</button>
+      </div>
+    </form>
   )
 }
 
