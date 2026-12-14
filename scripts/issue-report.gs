@@ -16,14 +16,10 @@ function doPost(e) {
     const app = clip(data.app, 60) || 'Attendance app'
     const title = clip(data.title, 200)
     const details = clip(data.details, 5000)
-    const email = clip(data.email, 200)
     if (!title || !details) return reply({ ok: false, error: 'missing title or details' })
 
     // Sender name is the app's name; subject is the issue title; body is the description.
-    // Replying goes to the manager when they gave an email.
-    const options = { name: app }
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) options.replyTo = email
-    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), title, details, options)
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), title, details, { name: app })
     return reply({ ok: true })
   } catch (err) {
     return reply({ ok: false, error: String(err) })

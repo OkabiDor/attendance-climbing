@@ -57,7 +57,7 @@ by a small Google Apps Script, so no Google credentials live in the app.
    then allow the permission to send email as you.
 3. Copy the web app URL (ends in `/exec`) into `ISSUE_ENDPOINT` at the top of `src/App.jsx`, and push.
 
-Reports arrive at the Google account that deployed the script. Replying goes to the manager's email.
+Reports arrive at the Google account that deployed the script.
 
 ---
 

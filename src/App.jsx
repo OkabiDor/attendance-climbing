@@ -7,19 +7,18 @@ const APP_NAME = 'נוכחות'
 // from the developer's Gmail (see scripts/issue-report.gs and the README).
 const ISSUE_ENDPOINT =
   'https://script.google.com/macros/s/AKfycbydg6CSAWO1jiFgmTOeVnjRaLm3l3M8x-7eG3zN97Wqrq0uag8OMoHv5Kob4ZdrqHCk/exec'
-const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 
 /*
   Data shape:
   {
-    pin, managerEmail, emailPromptDone, kiosk, kioskGroupId, selectedGroupId,
+    pin, kiosk, kioskGroupId, selectedGroupId,
     groups: [{ id, name, day: 0-6 (Sunday = 0) | null, time: 'HH:MM', people: [{ id, name, email, phone }] }],
     attendance: { [groupId]: { ['YYYY-MM-DD']: { [personId]: { name, at: ISO } } } }
   }
 */
 
 const emptyData = () => ({
-  pin: null, managerEmail: '', emailPromptDone: false, kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
+  pin: null, kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
 })
 
 const normalize = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -78,7 +77,11 @@ function migrate(v1) {
 function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return { ...emptyData(), ...JSON.parse(raw) }
+    if (raw) {
+      // Earlier versions stored the manager's email for issue reports; it is no longer used.
+      const { managerEmail, emailPromptDone, ...saved } = JSON.parse(raw)
+      return { ...emptyData(), ...saved }
+    }
     const old = localStorage.getItem(OLD_STORAGE_KEY)
     if (old) return migrate(JSON.parse(old))
   } catch {
@@ -150,8 +153,8 @@ export default function App() {
   if (screen === 'setup')
     return (
       <SetupPin
-        onDone={(pin, managerEmail) => {
-          update({ pin, managerEmail, emailPromptDone: true })
+        onDone={(pin) => {
+          update({ pin })
           setScreen('admin')
         }}
       />
@@ -206,10 +209,6 @@ export default function App() {
       onStartKiosk={startKiosk}
       onLock={() => setScreen('login')}
       onChangePin={(pin) => update({ pin })}
-      managerEmail={data.managerEmail || ''}
-      onSetManagerEmail={(managerEmail) => update({ managerEmail, emailPromptDone: true })}
-      askEmail={!data.managerEmail && !data.emailPromptDone}
-      onSkipEmail={() => update({ emailPromptDone: true })}
     />
   )
 }
@@ -219,15 +218,13 @@ export default function App() {
 function SetupPin({ onDone }) {
   const [pin, setPin] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [email, setEmail] = useState('')
   const [error, setError] = useState('')
 
   const submit = (e) => {
     e.preventDefault()
     if (pin.length < 4) return setError('הקוד חייב להכיל לפחות 4 ספרות')
     if (pin !== confirm) return setError('הקודים אינם תואמים')
-    if (email.trim() && !isEmail(email)) return setError('כתובת האימייל אינה תקינה')
-    onDone(pin, email.trim())
+    onDone(pin)
   }
 
   return (
@@ -239,9 +236,6 @@ function SetupPin({ onDone }) {
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} autoFocus />
         <input type="password" inputMode="numeric" placeholder="אימות קוד" value={confirm}
           onChange={(e) => setConfirm(e.target.value.replace(/\D/g, ''))} />
-        <input type="email" dir="ltr" placeholder="אימייל (רשות)" value={email}
-          onChange={(e) => setEmail(e.target.value)} />
-        <p className="muted small-text">האימייל משמש רק כדי שהמפתח יוכל לחזור אליכם בדיווחי תקלות.</p>
         {error && <p className="error">{error}</p>}
         <button className="primary">שמירת קוד</button>
       </form>
@@ -280,8 +274,7 @@ function PinPrompt({ title, pin, onSuccess, onCancel }) {
 
 function Admin({
   groups, selected, attendance, onSelectGroup, setGroups, setGroupPeople, deleteGroup,
-  mark, clearDay, onStartKiosk, onLock, onChangePin, managerEmail, onSetManagerEmail,
-  askEmail, onSkipEmail,
+  mark, clearDay, onStartKiosk, onLock, onChangePin,
 }) {
   const [groupForm, setGroupForm] = useState(null) // null | { id?, name, time }
   const [groupError, setGroupError] = useState('')
@@ -333,11 +326,8 @@ function Admin({
         </div>
       </header>
 
-      {askEmail && !reporting && <EmailPrompt onSave={onSetManagerEmail} onSkip={onSkipEmail} />}
-
       {reporting && (
-        <IssueReport managerEmail={managerEmail} onSetManagerEmail={onSetManagerEmail}
-          onClose={() => setReporting(false)} />
+        <IssueReport onClose={() => setReporting(false)} />
       )}
 
       <section className="card">
@@ -419,47 +409,17 @@ function Admin({
   )
 }
 
-// One-time, optional request for the manager's email (for managers set up before it existed).
-function EmailPrompt({ onSave, onSkip }) {
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState('')
-
-  const save = (e) => {
-    e.preventDefault()
-    if (!isEmail(email)) return setError('כתובת האימייל אינה תקינה')
-    onSave(email.trim())
-  }
-
-  return (
-    <form className="card" onSubmit={save}>
-      <h2>האימייל שלכם (רשות)</h2>
-      <p className="muted small-text">האימייל משמש רק כדי שהמפתח יוכל לחזור אליכם בדיווחי תקלות.</p>
-      <input type="email" dir="ltr" placeholder="אימייל" value={email}
-        onChange={(e) => { setEmail(e.target.value); setError('') }} />
-      {error && <p className="error">{error}</p>}
-      <div className="row">
-        <button className="primary">שמירה</button>
-        <button type="button" className="ghost" onClick={onSkip}>דילוג</button>
-      </div>
-    </form>
-  )
-}
-
 // Sends an issue report to the developer through the Apps Script endpoint.
-function IssueReport({ managerEmail, onSetManagerEmail, onClose }) {
+function IssueReport({ onClose }) {
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
-  const [email, setEmail] = useState(managerEmail)
-  const [editingEmail, setEditingEmail] = useState(!managerEmail)
   const [status, setStatus] = useState('idle') // idle | sending | sent
   const [error, setError] = useState('')
 
   const send = async (e) => {
     e.preventDefault()
     if (!title.trim() || !details.trim()) return setError('יש למלא כותרת ותיאור')
-    if (!isEmail(email)) return setError('יש להזין כתובת אימייל תקינה כדי שנוכל לחזור אליכם')
     if (!ISSUE_ENDPOINT) return setError('שליחת דיווחים עדיין לא הוגדרה באפליקציה')
-    if (email.trim() !== managerEmail) onSetManagerEmail(email.trim())
     setError('')
     setStatus('sending')
     try {
@@ -467,7 +427,7 @@ function IssueReport({ managerEmail, onSetManagerEmail, onClose }) {
       const res = await fetch(ISSUE_ENDPOINT, {
         method: 'POST',
         body: JSON.stringify({
-          app: APP_NAME, title: title.trim(), details: details.trim(), email: email.trim(),
+          app: APP_NAME, title: title.trim(), details: details.trim(),
           sentAt: new Date().toISOString(), device: navigator.userAgent,
         }),
       })
@@ -476,7 +436,6 @@ function IssueReport({ managerEmail, onSetManagerEmail, onClose }) {
       setStatus('sent')
       setTitle('')
       setDetails('')
-      setEditingEmail(false)
     } catch {
       setStatus('idle')
       setError('השליחה נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.')
@@ -493,15 +452,6 @@ function IssueReport({ managerEmail, onSetManagerEmail, onClose }) {
         onChange={(e) => { setTitle(e.target.value); setStatus('idle') }} />
       <textarea placeholder="תארו את התקלה: מה עשיתם, מה קרה ומה ציפיתם שיקרה *" rows={5} value={details}
         onChange={(e) => { setDetails(e.target.value); setStatus('idle') }} />
-      {editingEmail ? (
-        <input type="email" dir="ltr" placeholder="האימייל שלך *" value={email}
-          onChange={(e) => setEmail(e.target.value)} />
-      ) : (
-        <p className="muted small-text">
-          תשובה תישלח אל <span dir="ltr">{email}</span>{' '}
-          <button type="button" className="ghost small" onClick={() => setEditingEmail(true)}>שינוי</button>
-        </p>
-      )}
       {error && <p className="error">{error}</p>}
       {status === 'sent' && <p className="small-text ok">הדיווח נשלח. תודה!</p>}
       <div className="row">
