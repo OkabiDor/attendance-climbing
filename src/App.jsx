@@ -2,18 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 
 const STORAGE_KEY = 'attendance-data-v2'
 const OLD_STORAGE_KEY = 'attendance-data-v1'
+const APP_NAME = 'נוכחות'
+// URL of the Google Apps Script web app that emails issue reports to the developer
+// from the developer's Gmail (see scripts/issue-report.gs and the README).
+const ISSUE_ENDPOINT = ''
+const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
 
 /*
   Data shape:
   {
-    pin, kiosk, kioskGroupId, selectedGroupId,
+    pin, managerEmail, kiosk, kioskGroupId, selectedGroupId,
     groups: [{ id, name, day: 0-6 (Sunday = 0) | null, time: 'HH:MM', people: [{ id, name, email, phone }] }],
     attendance: { [groupId]: { ['YYYY-MM-DD']: { [personId]: { name, at: ISO } } } }
   }
 */
 
 const emptyData = () => ({
-  pin: null, kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
+  pin: null, managerEmail: '', kiosk: false, kioskGroupId: null, selectedGroupId: null, groups: [], attendance: {},
 })
 
 const normalize = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -144,8 +149,8 @@ export default function App() {
   if (screen === 'setup')
     return (
       <SetupPin
-        onDone={(pin) => {
-          update({ pin })
+        onDone={(pin, managerEmail) => {
+          update({ pin, managerEmail })
           setScreen('admin')
         }}
       />
@@ -200,6 +205,8 @@ export default function App() {
       onStartKiosk={startKiosk}
       onLock={() => setScreen('login')}
       onChangePin={(pin) => update({ pin })}
+      managerEmail={data.managerEmail || ''}
+      onSetManagerEmail={(managerEmail) => update({ managerEmail })}
     />
   )
 }
@@ -209,13 +216,15 @@ export default function App() {
 function SetupPin({ onDone }) {
   const [pin, setPin] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [email, setEmail] = useState('')
   const [error, setError] = useState('')
 
   const submit = (e) => {
     e.preventDefault()
     if (pin.length < 4) return setError('הקוד חייב להכיל לפחות 4 ספרות')
     if (pin !== confirm) return setError('הקודים אינם תואמים')
-    onDone(pin)
+    if (email.trim() && !isEmail(email)) return setError('כתובת האימייל אינה תקינה')
+    onDone(pin, email.trim())
   }
 
   return (
@@ -227,6 +236,9 @@ function SetupPin({ onDone }) {
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} autoFocus />
         <input type="password" inputMode="numeric" placeholder="אימות קוד" value={confirm}
           onChange={(e) => setConfirm(e.target.value.replace(/\D/g, ''))} />
+        <input type="email" dir="ltr" placeholder="אימייל (רשות)" value={email}
+          onChange={(e) => setEmail(e.target.value)} />
+        <p className="muted small-text">האימייל משמש רק כדי שהמפתח יוכל לחזור אליכם בדיווחי תקלות.</p>
         {error && <p className="error">{error}</p>}
         <button className="primary">שמירת קוד</button>
       </form>
@@ -265,10 +277,11 @@ function PinPrompt({ title, pin, onSuccess, onCancel }) {
 
 function Admin({
   groups, selected, attendance, onSelectGroup, setGroups, setGroupPeople, deleteGroup,
-  mark, clearDay, onStartKiosk, onLock, onChangePin,
+  mark, clearDay, onStartKiosk, onLock, onChangePin, managerEmail, onSetManagerEmail,
 }) {
   const [groupForm, setGroupForm] = useState(null) // null | { id?, name, time }
   const [groupError, setGroupError] = useState('')
+  const [reporting, setReporting] = useState(false)
   const [date, setDate] = useState(() => (selected ? latestSession(selected) : dateKey()))
   const today = dateKey()
 
@@ -310,10 +323,16 @@ function Admin({
       <header className="topbar">
         <h1>נוכחות</h1>
         <div className="row">
+          <button className="ghost small" onClick={() => setReporting((r) => !r)}>דיווח על תקלה</button>
           <button className="ghost small" onClick={changePin}>שינוי קוד</button>
           <button className="ghost small" onClick={onLock}>נעילה</button>
         </div>
       </header>
+
+      {reporting && (
+        <IssueReport managerEmail={managerEmail} onSetManagerEmail={onSetManagerEmail}
+          onClose={() => setReporting(false)} />
+      )}
 
       <section className="card">
         <div className="row spread">
@@ -391,6 +410,74 @@ function Admin({
         />
       )}
     </div>
+  )
+}
+
+// Sends an issue report to the developer through the Apps Script endpoint.
+function IssueReport({ managerEmail, onSetManagerEmail, onClose }) {
+  const [title, setTitle] = useState('')
+  const [details, setDetails] = useState('')
+  const [email, setEmail] = useState(managerEmail)
+  const [editingEmail, setEditingEmail] = useState(!managerEmail)
+  const [status, setStatus] = useState('idle') // idle | sending | sent
+  const [error, setError] = useState('')
+
+  const send = async (e) => {
+    e.preventDefault()
+    if (!title.trim() || !details.trim()) return setError('יש למלא כותרת ותיאור')
+    if (!isEmail(email)) return setError('יש להזין כתובת אימייל תקינה כדי שנוכל לחזור אליכם')
+    if (!ISSUE_ENDPOINT) return setError('שליחת דיווחים עדיין לא הוגדרה באפליקציה')
+    if (email.trim() !== managerEmail) onSetManagerEmail(email.trim())
+    setError('')
+    setStatus('sending')
+    try {
+      // A plain-text body keeps this a "simple" request, which Apps Script accepts cross-origin.
+      const res = await fetch(ISSUE_ENDPOINT, {
+        method: 'POST',
+        body: JSON.stringify({
+          app: APP_NAME, title: title.trim(), details: details.trim(), email: email.trim(),
+          sentAt: new Date().toISOString(), device: navigator.userAgent,
+        }),
+      })
+      const out = await res.json()
+      if (!out.ok) throw new Error(out.error)
+      setStatus('sent')
+      setTitle('')
+      setDetails('')
+      setEditingEmail(false)
+    } catch {
+      setStatus('idle')
+      setError('השליחה נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.')
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={send}>
+      <div className="row spread">
+        <h2>דיווח על תקלה למפתח</h2>
+        <button type="button" className="ghost small" onClick={onClose}>סגירה</button>
+      </div>
+      <input placeholder="כותרת התקלה *" value={title} autoFocus
+        onChange={(e) => { setTitle(e.target.value); setStatus('idle') }} />
+      <textarea placeholder="תארו את התקלה: מה עשיתם, מה קרה ומה ציפיתם שיקרה *" rows={5} value={details}
+        onChange={(e) => { setDetails(e.target.value); setStatus('idle') }} />
+      {editingEmail ? (
+        <input type="email" dir="ltr" placeholder="האימייל שלך *" value={email}
+          onChange={(e) => setEmail(e.target.value)} />
+      ) : (
+        <p className="muted small-text">
+          תשובה תישלח אל <span dir="ltr">{email}</span>{' '}
+          <button type="button" className="ghost small" onClick={() => setEditingEmail(true)}>שינוי</button>
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {status === 'sent' && <p className="small-text ok">הדיווח נשלח. תודה!</p>}
+      <div className="row">
+        <button className="primary" disabled={status === 'sending'}>
+          {status === 'sending' ? 'שולח…' : 'שליחה'}
+        </button>
+      </div>
+    </form>
   )
 }
 

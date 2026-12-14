@@ -47,6 +47,20 @@ GitHub Pages on a free account only works for **public** repositories.
 
 ---
 
+## Issue reports
+
+The manager screen has a **דיווח על תקלה** form. Reports are emailed from the developer's Gmail
+by a small Google Apps Script, so no Google credentials live in the app.
+
+1. Go to [script.google.com](https://script.google.com) → **New project**, and paste in `scripts/issue-report.gs`.
+2. **Deploy → New deployment** → type **Web app**, *Execute as* **Me**, *Who has access* **Anyone** → **Deploy**,
+   then allow the permission to send email as you.
+3. Copy the web app URL (ends in `/exec`) into `ISSUE_ENDPOINT` at the top of `src/App.jsx`, and push.
+
+Reports arrive at the Google account that deployed the script. Replying goes to the manager's email.
+
+---
+
 ## Development
 
 ```bash
